@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#d8c7a3"></head><body>
+<title>Nhodo</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=DM+Sans:wght@400;500;700&display=swap">
+<style>
+/* Layout concept: one phone-sized play board (sand ground, drawn circle, hand tray), HUD above, one big action button below. Sheets slide over for setup, rounds, fails, results. */
+:root{
+  --bg:#e8ebe4; --surface:#f6f7f2; --ink:#18221f; --muted:#5f6d68; --line:#cfd6cb;
+  --accent:#1c6b66; --accent-ink:#ffffff; --accent-soft:#cfe5e1;
+  --sand:#d8c7a3; --sand-edge:#b9a57c; --circle-line:#8a7650; --tray:#cdbb94;
+  --stone-hi:#f0c9bd; --stone-lo:#a85f55; --fly-hi:#6a5a52; --fly-lo:#1f1714;
+  --ok:#23724a; --bad:#b3261e; --warn:#a8650c;
+  --skin:#c58a5b; --skin-edge:#8a5733;
+  --font-display:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
+  --font-body:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#101615; --surface:#19211f; --ink:#e9efeb; --muted:#9fb0aa; --line:#2b3835;
+    --accent:#5cc2b6; --accent-ink:#06201d; --accent-soft:#1f3a37;
+    --sand:#4a4032; --sand-edge:#665842; --circle-line:#a08d64; --tray:#3c3427;
+    --stone-hi:#e8b8ab; --stone-lo:#94493f; --fly-hi:#d9cfc8; --fly-lo:#8c7d74;
+    --ok:#58c78d; --bad:#ff8b80; --warn:#f0b35a; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#101615; --surface:#19211f; --ink:#e9efeb; --muted:#9fb0aa; --line:#2b3835;
+  --accent:#5cc2b6; --accent-ink:#06201d; --accent-soft:#1f3a37;
+  --sand:#4a4032; --sand-edge:#665842; --circle-line:#a08d64; --tray:#3c3427;
+  --stone-hi:#e8b8ab; --stone-lo:#94493f; --fly-hi:#d9cfc8; --fly-lo:#8c7d74;
+  --ok:#58c78d; --bad:#ff8b80; --warn:#f0b35a; color-scheme:dark;
+}
+*{box-sizing:border-box;touch-action:manipulation}
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.45;
+  padding-block:12px 20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  -webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+.app{max-width:480px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+h1,h2,.display{font-family:var(--font-display);letter-spacing:-.01em;text-wrap:balance}
+
+/* HUD */
+.hud{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.who{font-family:var(--font-display);font-weight:800;font-size:1.15rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who small{font-family:var(--font-body);font-weight:500;color:var(--muted);font-size:.8rem;margin-left:6px}
+.menu{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 12px;cursor:pointer;font-size:.85rem}
+.tools{display:flex;gap:6px}
+.menu[aria-pressed="false"]{color:var(--muted);text-decoration:line-through}
+.stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px 10px;min-width:0}
+.stat span{display:block;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.stat b{font-family:var(--font-display);font-size:1.15rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* Board */
+.stage{position:relative;margin:0 auto;border-radius:18px;background-color:var(--sand);border:2px solid var(--sand-edge);transition:background-color 1.4s ease,border-color 1.4s ease;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden;
+  background-image:radial-gradient(circle at 20% 15%,rgba(255,255,255,.12),transparent 40%),radial-gradient(circle at 80% 85%,rgba(0,0,0,.08),transparent 45%)}
+.circle{position:absolute;border-radius:50%;border:3px dashed var(--circle-line);background:rgba(0,0,0,.05)}
+.tray{position:absolute;left:3%;right:3%;border-radius:14px;background:var(--tray);border:1px solid var(--sand-edge);transition:background-color 1.4s ease,border-color 1.4s ease}
+.tray-label{position:absolute;left:4%;font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--board-ink,var(--muted));font-weight:700;transition:color 1.4s}
+.tray-label b{color:var(--mk-ink,var(--ink));font-variant-numeric:tabular-nums}
+.pit{position:absolute;border-radius:50%;border:2px solid var(--sand-edge);background:radial-gradient(circle at 50% 38%,rgba(0,0,0,.42),rgba(0,0,0,.16) 72%);box-shadow:inset 0 4px 9px rgba(0,0,0,.4)}
+.aside-label{position:absolute;left:12px;top:8px;font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;color:var(--board-ink,var(--muted));font-weight:700;transition:color 1.4s}
+.stone{position:absolute;left:0;top:0;width:var(--sz);height:var(--sz);border-radius:46% 54% 50% 50%/52% 46% 54% 48%;
+  background:radial-gradient(circle at 35% 30%,var(--stone-hi),var(--stone-lo));box-shadow:0 2px 3px rgba(0,0,0,.35);
+  will-change:transform;pointer-events:none}
+.live .stone{transition:transform .28s cubic-bezier(.2,.8,.3,1)}
+.stone.aside{opacity:.85}
+.fly{position:absolute;left:0;top:0;width:calc(var(--sz)*1.15);height:calc(var(--sz)*1.15);border-radius:48%;z-index:6;pointer-events:none;
+  background:radial-gradient(circle at 35% 30%,var(--fly-hi),var(--fly-lo));box-shadow:0 6px 10px rgba(0,0,0,.35)}
+.shadow{position:absolute;left:0;top:0;width:var(--sz);height:calc(var(--sz)*.4);border-radius:50%;background:rgba(0,0,0,.28);z-index:5;pointer-events:none}
+.marker{position:absolute;left:0;top:0;width:calc(var(--sz)*1.15);height:calc(var(--sz)*1.15);border-radius:50%;border:2px solid var(--circle-line);
+  background:var(--mk-bg,var(--sand));color:var(--mk-ink,var(--ink));font-size:.62rem;font-weight:700;display:grid;place-items:center;cursor:default;padding:0;z-index:3;font-variant-numeric:tabular-nums;pointer-events:none}
+.steady{display:inline-block;width:70px;height:6px;border-radius:99px;background:var(--line);vertical-align:middle;margin-left:8px;overflow:hidden}
+.steady i{display:block;height:100%;width:0;background:var(--ok)}
+.wobble .steady i{background:var(--warn)}
+.wobble .tray{animation:shake .12s linear infinite}
+@keyframes shake{25%{transform:translateX(-1.5px)}75%{transform:translateX(1.5px)}}
+.hand.dragging{transition:none}
+.marker.done{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.marker.next{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 30%,transparent);animation:pulse 1s ease-in-out infinite}
+.marker.start{border-style:dashed}
+.hand{position:absolute;left:0;top:0;width:calc(var(--sz)*.9);height:calc(var(--sz)*.9);border-radius:50%;background:var(--ink);opacity:.85;z-index:4;pointer-events:none;
+  transition:transform .3s cubic-bezier(.2,.8,.3,1);display:grid;place-items:center;color:var(--bg);font-size:.55rem;font-weight:800}
+@keyframes pulse{50%{box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 12%,transparent)}}
+
+/* Toast on board */
+.toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:.82rem;font-weight:700;z-index:8;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.toast.bad{background:var(--bad);color:#fff}
+
+/* Controls */
+.controls{display:flex;flex-direction:column;gap:8px;position:sticky;bottom:0;z-index:20;background:var(--bg);padding:8px 0 max(6px,env(safe-area-inset-bottom,0px));box-shadow:0 -8px 10px -6px var(--bg)}
+.hint{margin:0;color:var(--muted);min-height:2.9em}
+.hint strong{color:var(--ink)}
+.timeline{position:relative;height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.timeline .zone{position:absolute;top:0;bottom:0;left:55%;right:0;background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.timeline .bar{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--accent)}
+.btn{border:0;border-radius:14px;padding:15px 18px;font-weight:700;font-size:1.05rem;cursor:pointer;background:var(--surface);border:1px solid var(--line);min-height:52px}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-family:var(--font-display);font-size:1.25rem;letter-spacing:.01em}
+.btn.primary:disabled,.btn.primary.wait{opacity:.45;cursor:default}
+.btn:focus-visible,.menu:focus-visible,.marker:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* Sheets */
+.scrim{position:fixed;inset:0;background:rgba(10,14,13,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50;
+  padding:0 max(0px,env(safe-area-inset-left,0px)) 0 max(0px,env(safe-area-inset-right,0px))}
+.sheet{width:100%;max-width:480px;max-height:92%;overflow:auto;background:var(--surface);border-radius:20px 20px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px;border:1px solid var(--line)}
+.sheet h2{margin:0;font-size:1.7rem;line-height:1.1}
+.sheet p{margin:0}
+.scrim.light{background:rgba(10,14,13,.12)}
+.sheet.compact{gap:8px;padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(0,0,0,.18)}
+.rhead{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.rt{font-size:1.9rem!important;line-height:1!important;font-weight:800}
+.eyebrow{font-size:.78rem;color:var(--muted)}
+.chap{font-size:.75rem;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{padding:5px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);font-size:.85rem;font-weight:700}
+.sheet.compact details{padding:6px 12px}
+.sheet.compact .steps{font-size:.9rem;margin-top:8px}
+.sheet.compact .btn.primary{font-size:1.15rem;padding:12px;min-height:48px}
+.story{display:flex;flex-direction:column;gap:10px}
+.story p{line-height:1.5}
+.story b{font-family:var(--font-display);font-weight:800}
+.sheet.splash{height:100%;max-height:100%;max-width:480px;border-radius:0;border:0;gap:14px;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+.hero{position:relative;flex:1 1 auto;min-height:210px;max-height:440px;border-radius:20px;overflow:hidden;background:var(--sand);border:2px solid var(--sand-edge);
+  background-image:radial-gradient(circle at 18% 12%,rgba(255,255,255,.18),transparent 45%),radial-gradient(circle at 85% 90%,rgba(0,0,0,.12),transparent 50%)}
+.hcircle{position:absolute;left:50%;top:60%;width:136px;height:136px;margin:-68px 0 0 -68px;border-radius:50%;border:3px dashed var(--circle-line);background:rgba(0,0,0,.06)}
+.hs{position:absolute;width:19px;height:19px;margin:-9px 0 0 -9px;border-radius:46% 54% 50% 50%/52% 46% 54% 48%;background:radial-gradient(circle at 35% 30%,var(--stone-hi),var(--stone-lo));box-shadow:0 2px 3px rgba(0,0,0,.35)}
+.hfly{position:absolute;left:50%;top:calc(60% + 14px);width:24px;height:24px;margin-left:-12px;border-radius:48%;background:radial-gradient(circle at 35% 30%,var(--fly-hi),var(--fly-lo));box-shadow:0 6px 10px rgba(0,0,0,.35);animation:toss 2.8s infinite}
+.hshadow{position:absolute;left:50%;top:calc(60% + 42px);width:24px;height:8px;margin-left:-12px;border-radius:50%;background:rgba(0,0,0,.3);animation:tossShadow 2.8s infinite}
+@keyframes toss{0%{transform:translateY(0) scale(1);animation-timing-function:cubic-bezier(.2,.7,.3,1)}50%{transform:translateY(-135px) scale(1.55);animation-timing-function:cubic-bezier(.7,0,.8,.3)}100%{transform:translateY(0) scale(1)}}
+@keyframes tossShadow{0%{transform:scale(1);animation-timing-function:cubic-bezier(.2,.7,.3,1)}50%{transform:scale(.55);animation-timing-function:cubic-bezier(.7,0,.8,.3)}100%{transform:scale(1)}}
+.title{font-size:2.9rem!important;line-height:.95!important;font-weight:800;letter-spacing:-.02em}
+.tag{font-family:var(--font-display);font-weight:800;font-size:1.3rem;line-height:1.15}
+.tag span{display:block;font-family:var(--font-body);font-weight:400;font-size:.95rem;color:var(--muted);margin-top:6px;line-height:1.4}
+.pill{align-self:flex-start;padding:4px 12px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:.82rem}
+.btn.play{font-size:1.6rem;padding:18px;min-height:64px;border-radius:18px}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.row3 .btn{padding:10px 6px;font-size:.95rem;min-height:46px}
+.how{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;counter-reset:s}
+.how li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start}
+.how li::before{content:counter(s);width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-family:var(--font-display);font-weight:800;display:grid;place-items:center}
+.panel{display:flex;flex-direction:column;gap:12px;padding:14px;border-radius:16px;background:var(--bg);border:1px solid var(--line)}
+.big{font-family:var(--font-display);font-weight:800;font-size:3.4rem;line-height:1;color:var(--accent)}
+.steps{margin:0;padding-left:1.1em;display:flex;flex-direction:column;gap:4px}
+.muted{color:var(--muted)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.swatches{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+.sw{width:100%;aspect-ratio:1;height:auto;max-width:42px;border-radius:50%;border:2px solid var(--line);padding:0;cursor:pointer;background:radial-gradient(circle at 35% 30%,var(--hi),var(--lo))}
+.sw[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:2px}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-width:0;padding:10px 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:700}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+label{font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+input,select{font:inherit;width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--bg)}
+summary{cursor:pointer;font-weight:700}
+.tblwrap{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.85rem}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.reason{padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--bad) 14%,transparent);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent)}
+.rank{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.rank li{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.rank li.win{border-color:var(--accent);background:var(--accent-soft)}
+.rank b{font-family:var(--font-display)}
+@media (prefers-reduced-motion:reduce){.stage,.tray{transition:none}.hfly,.hshadow{animation:none}.live .stone,.hand{transition:none}.wobble .tray{animation:none}.marker.next{animation:none}}
+@media (max-width:380px){.stats{gap:6px}.stat b{font-size:1rem}.names{grid-template-columns:1fr}}
+</style>
+
+<main class="app">
+  <header class="hud">
+    <div class="who" id="who">Nhodo</div>
+    <div class="tools"><button class="menu" id="sndBtn" type="button" aria-pressed="true">Sound</button><button class="menu" id="lbBtn" type="button">Scores</button><button class="menu" id="menuBtn" type="button">Rules</button></div>
+    <div class="stats">
+      <div class="stat"><span>Round</span><b id="sRound">1 / 20</b></div>
+      <div class="stat"><span id="sCycleLabel">Cycle</span><b id="sCycle">1 of 19</b></div>
+      <div class="stat"><span>In circle</span><b id="sCircle">20</b></div>
+    </div>
+  </header>
+
+  <section class="stage" id="stage" aria-label="Play board">
+    <div class="circle" id="circle"></div>
+    <div id="markers"></div>
+    <div class="pit" id="pit"></div>
+    <div class="tray" id="tray"></div>
+    <div class="tray-label" id="trayLabel">In hand <b id="handCount">0</b><span id="handNeed"></span><span class="steady" id="steady" hidden><i></i></span></div>
+    <div class="aside-label" id="asideLabel">Pit <b id="asideCount">0</b></div>
+    <div id="stones"></div>
+    <div class="hand" id="handTok" hidden>hand</div>
+    <div class="shadow" id="shadow" hidden></div>
+    <div class="fly" id="fly" hidden></div>
+    <div class="toast" id="toast" role="status"></div>
+  </section>
+
+  <div class="controls">
+    <p class="hint" id="hint" aria-live="polite"></p>
+    <div class="timeline" aria-hidden="true"><span class="zone"></span><span class="bar" id="bar"></span></div>
+    <button class="btn primary" id="main" type="button">Throw</button>
+  </div>
+</main>
+
+<div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<script>
+/* Stop iPhone Safari zooming the page on double tap or pinch while playing. */
+(function(){
+  ['gesturestart','gesturechange','gestureend'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault();},{passive:false});});
+})();
+</script>
+<script>
+(() => {
+  const TOTAL = 20;
+  const CATCH_FROM = 0.55;
+  const SPEEDS = { relaxed: 3.4, standard: 2.6, expert: 1.9 };
+  const $ = (s) => document.querySelector(s);
+  const stage = $('#stage'), stonesEl = $('#stones'), markersEl = $('#markers');
+  const flyEl = $('#fly'), shadowEl = $('#shadow'), handTok = $('#handTok'), toastEl = $('#toast');
+  const steadyEl = $('#steady'), mainBtn = $('#main'), barEl = $('#bar'), hintEl = $('#hint');
+  const scrim = $('#scrim'), sheet = $('#sheet');
+
+  const cyclesFor = (n) => Math.floor((TOTAL - 1) / n);
+  const endCircle = (n) => TOTAL - n * cyclesFor(n);
+
+  /* ---------- state ---------- */
+  const COLORS = {
+    granite: { name: 'Granite pink' }, clay: { name: 'Clay', hi: '#e3a77a', lo: '#9a4f2a' }, sand: { name: 'Sand white', hi: '#fbf6ea', lo: '#bfb08f' },
+    slate: { name: 'Slate', hi: '#aab4bd', lo: '#4b5661' }, black: { name: 'Black', hi: '#6b6b73', lo: '#17171c' }, moss: { name: 'Moss green', hi: '#a9c9a0', lo: '#4c7a4a' },
+    river: { name: 'River blue', hi: '#a9cbe6', lo: '#3f6f9c' }, gold: { name: 'Gold', hi: '#f7dc8a', lo: '#c08a1c' }
+  };
+  let cfg = { color: 'granite', count: 1, names: ['Player 1', 'Player 2', 'Player 3', 'Player 4'], speed: 'standard', startRound: 1 };
+  let players = [], cur = 0;
+  try { const c = localStorage.getItem('stone-circle-color'); if (c && COLORS[c]) cfg.color = c; } catch (_) {}
+  function applyColor() {
+    const c = COLORS[cfg.color];
+    const root = document.documentElement.style;
+    if (c.hi) { root.setProperty('--stone-hi', c.hi); root.setProperty('--stone-lo', c.lo); }
+    else { root.removeProperty('--stone-hi'); root.removeProperty('--stone-lo'); }
+    try { localStorage.setItem('stone-circle-color', cfg.color); } catch (_) {}
+  }
+  function swatchHtml() {
+    return `<div class="swatches" id="swatches">${Object.keys(COLORS).map((k) => { const c = COLORS[k], st = c.hi ? `--hi:${c.hi};--lo:${c.lo}` : '--hi:var(--stone-hi);--lo:var(--stone-lo)'; return `<button type="button" class="sw" data-c="${k}" style="${st}" aria-label="${c.name}" title="${c.name}" aria-pressed="${k === cfg.color}"></button>`; }).join('')}</div>`;
+  }
+  function wireSwatches() {
+    const box = sheet.querySelector('#swatches'); if (!box) return;
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return; cfg.color = b.dataset.c; applyColor();
+      box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    });
+  }
+  let stones = [], hand = [], aside = [];
+  let round = 1, cycleDone = 0, step = 'scoop', throwNo = 1;
+  let phase = 'setup'; // setup | idle | flight | judge | over
+  let t0 = 0, T = 2600, raf = 0, moved = false, returned = false, handPos = 0;
+  let W = 360, G = {};
+  let last = null, toastTimer = 0;
+
+  /* ---------- geometry ---------- */
+  function computeGeo() {
+    W = Math.max(240, Math.min(stage.parentElement.clientWidth, 480, (window.innerHeight - 295) / 1.22));
+    stage.style.width = W + 'px';
+    stage.style.height = Math.round(W * 1.22) + 'px';
+    G = { cx: W * .5, cy: W * .44, R: W * .21, ring: W * .36, sz: W * .062, sp: W * .085, trayY: W * 1.06, y0: W * .925, pit: { x: W * .16, y: W * .175, r: W * .09 } };
+    const pe = $('#pit'); pe.style.cssText = `left:${G.pit.x - G.pit.r}px;top:${G.pit.y - G.pit.r}px;width:${G.pit.r * 2}px;height:${G.pit.r * 2}px`;
+    stage.style.setProperty('--sz', G.sz + 'px');
+    const c = $('#circle'); c.style.cssText = `left:${G.cx - G.R}px;top:${G.cy - G.R}px;width:${G.R * 2}px;height:${G.R * 2}px`;
+    const tr = $('#tray'); tr.style.cssText = `top:${W * 1.005}px;height:${W * .2}px`;
+    const tl = $('#trayLabel'); tl.style.top = (W * 1.005 - 19) + 'px';
+    buildMarkers();
+    layout();
+    if (phase === 'idle') restStone();
+  }
+  function ringPoint(i) { const a = Math.PI / 2 + i * 2 * Math.PI / 19; return { x: G.cx + G.ring * Math.cos(a), y: G.cy + G.ring * Math.sin(a) }; }
+  function buildMarkers() {
+    markersEl.innerHTML = '';
+    for (let i = 0; i < 19; i++) {
+      const p = ringPoint(i), b = document.createElement('button');
+      b.type = 'button'; b.className = 'marker' + (i === 0 ? ' start' : ''); b.dataset.i = i;
+      b.textContent = i === 0 ? 'START' : String(i + 1);
+      b.setAttribute('aria-label', i === 0 ? 'Start position, move 20' : 'Move ' + (i + 1));
+      const s = G.sz * 1.15; b.style.transform = `translate(${p.x - s / 2}px,${p.y - s / 2}px)`;
+      if (i === 0) b.style.fontSize = '.5rem';
+      b.tabIndex = -1; b.setAttribute('aria-hidden', 'true');
+      markersEl.appendChild(b);
+    }
+    markerState();
+  }
+  function markerState() {
+    const on = round === 20 && phase !== 'setup';
+    markersEl.hidden = !on;
+    if (!on) { handTok.hidden = true; return; }
+    const target = (throwNo - 1) % 19;
+    markersEl.querySelectorAll('.marker').forEach((m) => {
+      const i = +m.dataset.i;
+      m.classList.toggle('next', throwNo > 1 && i === target);
+      m.classList.toggle('done', i !== 0 && i < throwNo - 1);
+    });
+    handTok.hidden = !(hand.length || throwNo > 1);
+    const p = ringPoint(handPos); placeTok(p.x, p.y);
+  }
+
+  /* ---------- stones ---------- */
+  function makeStones() {
+    stonesEl.innerHTML = ''; stones = [];
+    for (let i = 0; i < TOTAL; i++) {
+      const el = document.createElement('div'); el.className = 'stone';
+      stonesEl.appendChild(el); stones.push({ id: i, el, state: 'circle', px: 0, py: 0, tx: 0, ty: 0 });
+    }
+  }
+  function scatterAll() {
+    const pts = [], minD = G.sz * 1.12, maxR = G.R - G.sz * .7;
+    stones.forEach((s) => {
+      let p, tries = 0, md = minD;
+      do {
+        const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * maxR;
+        p = { x: Math.cos(a) * r, y: Math.sin(a) * r }; tries++; if (tries > 200) md *= .97;
+      } while (pts.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < md) && tries < 800);
+      pts.push(p); s.px = p.x; s.py = p.y;
+    });
+  }
+  function placeInCircle(s) {
+    const others = stones.filter((o) => o.state === 'circle' && o !== s), maxR = G.R - G.sz * .7;
+    let p, tries = 0, md = G.sz * 1.12;
+    do {
+      const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * maxR;
+      p = { x: Math.cos(a) * r, y: Math.sin(a) * r }; tries++; if (tries > 100) md *= .97;
+    } while (others.some((q) => Math.hypot(q.px - p.x, q.py - p.y) < md) && tries < 600);
+    s.px = p.x; s.py = p.y;
+  }
+  function toHand(s) {
+    const used = new Set(hand.map((h) => h.slot)); let k = 0; while (used.has(k)) k++;
+    s.slot = k; s.state = 'hand'; hand.push(s); sfx('pick');
+  }
+  function layout() {
+    stones.forEach((s) => {
+      let x, y, sc = 1;
+      if (s.state === 'circle') { x = G.cx + s.px; y = G.cy + s.py; }
+      else if (s.state === 'hand') {
+        const i = s.slot, row = Math.floor(i / 10), col = i % 10;
+        x = (W - 9 * G.sp) / 2 + col * G.sp; y = G.trayY + row * G.sp * .95 + W * .005;
+      } else {
+        const k = aside.indexOf(s); sc = .72;
+        const a = k * 2.4, r = G.pit.r * .66 * Math.sqrt((k + .5) / 20);
+        x = G.pit.x + Math.cos(a) * r; y = G.pit.y + Math.sin(a) * r;
+      }
+      s.tx = x; s.ty = y;
+      s.el.style.transform = `translate(${x - G.sz / 2}px,${y - G.sz / 2}px) scale(${sc})`;
+      s.el.classList.toggle('aside', s.state === 'aside');
+    });
+    $('#handCount').textContent = hand.length;
+    $('#asideCount').textContent = aside.length;
+    $('#pit').hidden = $('#asideLabel').hidden = round === 20;
+    hud();
+  }
+  const circleCount = () => stones.filter((s) => s.state === 'circle').length;
+
+  /* ---------- HUD & hints ---------- */
+  function hud() {
+    const p = players[cur];
+    $('#who').innerHTML = p ? `${esc(p.name)}<small>${players.length > 1 ? 'Player ' + (cur + 1) + ' of ' + players.length : 'Solo run'}</small>` : 'Nhodo';
+    $('#sRound').textContent = `${round} / 20`;
+    if (round < 20) {
+      $('#sCycleLabel').textContent = 'Cycle';
+      $('#sCycle').textContent = `${Math.min(cycleDone + 1, cyclesFor(round))} of ${cyclesFor(round)}`;
+    } else { $('#sCycleLabel').textContent = 'Move'; $('#sCycle').textContent = `${throwNo} of 20`; }
+    $('#sCircle').textContent = circleCount();
+    steadyEl.hidden = !(round === 20 && throwNo > 1 && phase === 'flight');
+    $('#handNeed').textContent = (phase === 'flight' && step === 'return') ? ` · keep ${round}` : (round < 20 && step === 'scoop' && phase === 'flight' ? ` · need more than ${round}` : '');
+    hint();
+  }
+  function hint() {
+    const n = round; let h = '';
+    if (phase === 'setup') h = '';
+    else if (n === 20) {
+      if (throwNo === 1) h = phase === 'flight' ? `<strong>Sweep up all 20 stones</strong> from the circle, then catch. In hand: ${hand.length}.` : '<strong>Move 1 of 20.</strong> Throw, sweep up all 20 stones from the circle, then catch.';
+      else if (throwNo < 20) h = (phase === 'flight' ? `<strong>Drag your hand slowly clockwise</strong> along the ring to marker ${throwNo}. Stay on the ring and keep the steady bar low, then catch.` : `<strong>Move ${throwNo} of 20.</strong> Throw, then drag your hand slowly clockwise along the ring to marker ${throwNo}. Too fast or off the ring and a stone slips out.`);
+      else h = phase === 'flight' ? '<strong>Drag your hand slowly round to START</strong> to put all 20 back, then catch.' : '<strong>Move 20.</strong> Throw, then drag slowly round to START to put all 20 back where you took them.';
+    } else if (step === 'scoop') {
+      h = phase === 'flight' ? `<strong>Sweep stones out of the circle.</strong> You need more than ${n}. In hand: ${hand.length}.` : `<strong>Throw 1 of 2.</strong> Throw, then sweep out more than ${n} stones before you catch.`;
+    } else {
+      h = phase === 'flight' ? `<strong>Sweep stones in your hand back</strong> into the circle until exactly ${n} are left. In hand: ${hand.length}.` : `<strong>Throw 2 of 2.</strong> Throw, then put stones back so you keep exactly ${n}, and they go into the pit.`;
+    }
+    hintEl.innerHTML = h;
+  }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function toast(msg, bad) {
+    toastEl.textContent = msg; toastEl.classList.toggle('bad', !!bad); toastEl.classList.add('show');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), bad ? 2600 : 1300);
+  }
+
+  /* ---------- the thrown stone at rest ---------- */
+  function restStone() {
+    const fs = G.sz * 1.15; flyEl.hidden = false; shadowEl.hidden = false;
+    flyEl.style.transform = `translate(${G.cx - fs / 2}px,${G.y0 - fs / 2}px) scale(1)`;
+    shadowEl.style.transform = `translate(${G.cx - G.sz / 2}px,${G.y0 + G.sz * .5}px) scale(1)`;
+  }
+
+  /* ---------- board colour changes with the round: morning to night ---------- */
+  const ANCH = [[1, [40, 46, 77]], [6, [34, 54, 68]], [11, [17, 50, 65]], [16, [268, 24, 62]], [20, [226, 32, 32]]];
+  function isDarkTheme() {
+    const t = document.documentElement.dataset.theme; if (t === 'dark') return true; if (t === 'light') return false;
+    try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (_) { return false; }
+  }
+  function applyStage(n) {
+    let a = ANCH[0], b = ANCH[ANCH.length - 1];
+    for (let i = 0; i < ANCH.length - 1; i++) if (n >= ANCH[i][0] && n <= ANCH[i + 1][0]) { a = ANCH[i]; b = ANCH[i + 1]; break; }
+    const t = (n - a[0]) / ((b[0] - a[0]) || 1), d = ((b[1][0] - a[1][0] + 540) % 360) - 180;
+    const h = (a[1][0] + d * t + 360) % 360, sat = a[1][1] + (b[1][1] - a[1][1]) * t;
+    let l = a[1][2] + (b[1][2] - a[1][2]) * t; if (isDarkTheme()) l *= .52;
+    const night = l < 48, st = stage.style, hs = (x, y, z) => `hsl(${h.toFixed(0)} ${x.toFixed(0)}% ${y.toFixed(0)}%)`;
+    st.setProperty('--sand', hs(sat, l)); st.setProperty('--sand-edge', hs(sat, night ? l + 14 : l - 14));
+    st.setProperty('--tray', hs(sat, night ? l - 5 : l - 7)); st.setProperty('--mk-bg', hs(sat, l + (night ? 12 : 10)));
+    st.setProperty('--circle-line', night ? `hsl(${h.toFixed(0)} 30% 72%)` : `hsl(${h.toFixed(0)} 35% 36%)`);
+    st.setProperty('--board-ink', night ? '#e6dfd0' : 'var(--muted)'); st.setProperty('--mk-ink', night ? '#f3ede1' : 'var(--ink)');
+  }
+
+  /* ---------- flight ---------- */
+  function setBtn() {
+    if (phase === 'idle') { mainBtn.textContent = 'Throw'; mainBtn.disabled = false; mainBtn.classList.remove('wait'); restStone(); }
+    else if (phase === 'flight') { mainBtn.textContent = 'Catch'; mainBtn.disabled = false; }
+    else { mainBtn.disabled = true; if (phase !== 'judge') { flyEl.hidden = true; shadowEl.hidden = true; } }
+  }
+  function startFlight() {
+    if (phase !== 'idle') return;
+    phase = 'flight'; moved = false; returned = false; last = null; drag = null; sfx('throw');
+    T = SPEEDS[cfg.speed] * 1000; t0 = performance.now();
+    flyEl.hidden = false; shadowEl.hidden = false; barEl.style.width = '0';
+    setBtn(); mainBtn.classList.add('wait'); hud(); markerState();
+    raf = requestAnimationFrame(tick);
+  }
+  function tick(now) {
+    if (phase !== 'flight') return;
+    const u = (now - t0) / T;
+    if (u >= 1) { fail('You dropped the stone.'); return; }
+    const h = 4 * u * (1 - u), fs = G.sz * 1.15;
+    flyEl.style.transform = `translate(${G.cx - fs / 2}px,${G.y0 - h * W * .78 - fs / 2}px) scale(${1 + .45 * h})`;
+    shadowEl.style.transform = `translate(${G.cx - G.sz / 2}px,${G.y0 + G.sz * .5}px) scale(${1 - .45 * h})`;
+    barEl.style.width = (u * 100) + '%';
+    mainBtn.classList.toggle('wait', u < CATCH_FROM);
+    raf = requestAnimationFrame(tick);
+  }
+  function endFlightVisuals() {
+    cancelAnimationFrame(raf); flyEl.hidden = true; shadowEl.hidden = true; barEl.style.width = '0';
+  }
+  function onMain() {
+    if (phase === 'idle') startFlight();
+    else if (phase === 'flight') {
+      const u = (performance.now() - t0) / T;
+      if (u < CATCH_FROM) { toast('Wait for the stone to come down'); return; }
+      catchIt();
+    }
+  }
+
+  /* ---------- sweeping ---------- */
+  const pt = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const inCircle = (p) => Math.hypot(p.x - G.cx, p.y - G.cy) < G.R + G.sz * .4;
+  /* round 20: carry the 20 stones along the ring by dragging the hand */
+  const STEP = 2 * Math.PI / 19;
+  const LIM = { relaxed: { v: .7, c: 28 }, standard: { v: .45, c: 22 }, expert: { v: .3, c: 15 } };
+  let drag = null;
+  const angOf = (p) => Math.atan2(p.y - G.cy, p.x - G.cx);
+  const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a <= -Math.PI) a += 2 * Math.PI; return a; };
+  function placeTok(x, y) { const sz = G.sz * .9; handTok.style.transform = `translate(${x - sz / 2}px,${y - sz / 2}px)`; }
+  function steadyShow(r) { steadyEl.firstElementChild.style.width = Math.min(100, r * 100) + '%'; stage.classList.toggle('wobble', r > .65); }
+  function dragStart(p) {
+    if (moved) return;
+    const t = ringPoint(handPos);
+    if (Math.hypot(p.x - t.x, p.y - t.y) > G.sz * 1.4) return;
+    drag = { a0: Math.PI / 2 + handPos * STEP, vs: 0, lx: p.x, ly: p.y, lt: performance.now() };
+    handTok.classList.add('dragging');
+  }
+  function dragEnd() { if (!drag) return; drag = null; handTok.classList.remove('dragging'); steadyShow(0); markerState(); }
+  function dragMove(p) {
+    const L = LIM[cfg.speed], k = W / 360, corridor = L.c * k, vmax = L.v * k, now = performance.now(), dt = now - drag.lt;
+    if (dt >= 12) {
+      const inst = Math.hypot(p.x - drag.lx, p.y - drag.ly) / dt;
+      if (inst > vmax * 2.2) { dragEnd(); return fail('You snatched your hand along and a stone slipped out.'); }
+      drag.vs = drag.vs * .5 + inst * .5; drag.lx = p.x; drag.ly = p.y; drag.lt = now;
+    }
+    steadyShow(drag.vs / vmax);
+    if (drag.vs > vmax) { dragEnd(); return fail('You moved too fast and a stone slipped from your hand.'); }
+    const rr = Math.hypot(p.x - G.cx, p.y - G.cy);
+    if (Math.abs(rr - G.ring) > corridor) { dragEnd(); return fail(rr < G.ring ? 'Your hand cut towards the circle and the stones spilled.' : 'Your hand drifted off the ring and the stones spilled.'); }
+    const a = angOf(p), prog = wrap(a - drag.a0) / STEP;
+    if (prog < -.4) { dragEnd(); return fail('You went the wrong way. Move clockwise.'); }
+    const tx = G.cx + G.ring * Math.cos(a), ty = G.cy + G.ring * Math.sin(a);
+    placeTok(tx, ty);
+    const tgt = ringPoint((throwNo - 1) % 19);
+    if (Math.hypot(tx - tgt.x, ty - tgt.y) < G.sz * .6 && prog > .5) arrive();
+  }
+  function arrive() {
+    drag = null; handTok.classList.remove('dragging'); steadyShow(0);
+    moved = true; handPos = throwNo - 1; sfx('move');
+    if (throwNo === 20) { returned = true; hand.slice().forEach((s) => { s.state = 'circle'; placeInCircle(s); }); hand = []; }
+    layout(); markerState();
+  }
+  const early = 'A stone went into the circle before the 20th move.';
+  stage.addEventListener('pointerdown', (e) => {
+    if (phase !== 'flight') return;
+    try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+    const p = pt(e);
+    if (round === 20 && throwNo > 1) { if (inCircle(p)) fail(early); else dragStart(p); return; }
+    last = p; sweep(p, p);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (phase !== 'flight') return;
+    const p = pt(e);
+    if (round === 20 && throwNo > 1) { if (drag) dragMove(p); return; }
+    if (!last) return;
+    sweep(last, p); last = p;
+  });
+  const endPtr = () => { last = null; dragEnd(); };
+  stage.addEventListener('pointerup', endPtr); stage.addEventListener('pointercancel', endPtr);
+
+  function sweep(a, b) {
+    const dist = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.ceil(dist / (G.sz * .25)));
+    const takeFromCircle = (round === 20 && throwNo === 1) || (round < 20 && step === 'scoop');
+    const putBack = round < 20 && step === 'return';
+    if (!takeFromCircle && !putBack) return;
+    let changed = false;
+    for (let i = 0; i <= n; i++) {
+      const x = a.x + (b.x - a.x) * i / n, y = a.y + (b.y - a.y) * i / n;
+      for (const s of stones) {
+        if (takeFromCircle && s.state === 'circle' && Math.hypot(s.tx - x, s.ty - y) < G.sz * .8) { toHand(s); changed = true; }
+        else if (putBack && s.state === 'hand' && Math.hypot(s.tx - x, s.ty - y) < G.sz * .8) {
+          hand.splice(hand.indexOf(s), 1); s.state = 'circle'; placeInCircle(s); changed = true; sfx('put');
+        }
+      }
+    }
+    if (changed) layout();
+  }
+
+  /* ---------- judging ---------- */
+  function catchIt() {
+    phase = 'judge'; endFlightVisuals(); dragEnd(); setBtn(); sfx('catch');
+    const n = round;
+    if (n === 20) {
+      if (throwNo === 1) { if (hand.length !== TOTAL) return fail(`You took out ${hand.length}. Move 1 needs all 20.`); }
+      else if (throwNo < 20) { if (!moved) return fail(`You did not get your hand to marker ${throwNo} on move ${throwNo}.`); }
+      else if (!returned) return fail('You did not reach START on the 20th move.');
+      if (throwNo === 20) { players[cur].finished = true; players[cur].round = 20; players[cur].cycles = 20; toast('All 20 back in. Perfect run!'); sfx('win'); setTimeout(() => finishRun(), 900); return; }
+      toast(`Move ${throwNo} done`); sfx('ok');
+      throwNo++; moved = false; handPos = throwNo === 20 ? handPos : handPos;
+      return resume();
+    }
+    if (step === 'scoop') {
+      if (hand.length <= n) return fail(`You took out ${hand.length}. Round ${n} needs more than ${n}.`);
+      step = 'return'; sfx('ok'); toast(`${hand.length} in hand. Now put stones back, keep ${n}.`); return resume();
+    }
+    if (hand.length !== n) return fail(`You kept ${hand.length} in hand. Round ${n} needs exactly ${n} set aside.`);
+    hand.forEach((s) => { s.state = 'aside'; aside.push(s); }); hand = [];
+    cycleDone++; layout();
+    if (circleCount() <= n) { toast(`Round ${n} cleared`); sfx('round'); setTimeout(() => nextRound(), 900); return; }
+    step = 'scoop'; sfx('ok'); toast(`Cycle ${cycleDone} of ${cyclesFor(n)} done`); resume();
+  }
+  function resume() { setTimeout(() => { if (phase === 'judge') { phase = 'idle'; setBtn(); hud(); markerState(); } }, 650); }
+
+  function fail(reason) {
+    if (phase === 'over' || phase === 'setup') return;
+    phase = 'over'; endFlightVisuals(); drag = null; steadyShow(0); setBtn();
+    sfx('fail'); try { navigator.vibrate && navigator.vibrate(120); } catch (_) {}
+    const p = players[cur]; p.round = round; p.cycles = round === 20 ? throwNo - 1 : cycleDone; p.finished = false; p.reason = reason;
+    toast(reason, true);
+    setTimeout(() => showOut(reason), 900);
+  }
+
+  /* ---------- rounds & players ---------- */
+  function beginRound(n) {
+    round = n; cycleDone = 0; step = n === 20 ? 'all' : 'scoop'; throwNo = 1; handPos = 0;
+    hand = []; aside = []; stones.forEach((s) => { s.state = 'circle'; }); scatterAll();
+    phase = 'idle'; moved = false; returned = false;
+    layout(); markerState(); setBtn(); hud();
+  }
+  function nextRound() {
+    const n = round + 1; phase = 'judge';
+    hand = []; aside = []; stones.forEach((s) => { s.state = 'circle'; }); scatterAll(); layout();
+    players[cur].round = n; players[cur].cycles = 0;
+    showRound(n, round);
+  }
+  function startRun() {
+    const p = players[cur]; round = cfg.startRound;
+    p.round = round; p.cycles = 0; p.finished = false;
+    stones.forEach((s) => { s.state = 'circle'; }); hand = []; aside = []; scatterAll(); layout();
+    showRound(round, 0);
+  }
+  function finishRun() { phase = 'over'; endFlightVisuals(); showOut(null); }
+  function score(p) { return (p.finished ? 1e6 : (p.round || 0) * 100 + (p.cycles || 0)); }
+
+  /* ---------- sheets ---------- */
+  function open(html, cls) { sheet.className = 'sheet' + (cls ? ' ' + cls : ''); scrim.classList.toggle('light', cls === 'compact'); sheet.innerHTML = html; scrim.hidden = false; sheet.scrollTop = 0; const f = sheet.querySelector('[data-focus]'); if (f) f.focus(); }
+  function close() { scrim.hidden = true; }
+  function rulesText(n) {
+    if (n === 20) return `<ol class="steps"><li>Throw the stone and sweep up <b>all 20</b> stones from the circle. That is move 1.</li><li>Moves 2 to 19: each throw, drag your hand <b>slowly clockwise</b> to the next marker, staying on the ring. Go too fast, wander off the ring or cut towards the circle and a stone slips out. You are out.</li><li>No stone may go into the circle before move 20.</li><li>Move 20: drag round to <b>START</b>, where you took them out, and put all 20 back.</li></ol>`;
+    const c = cyclesFor(n);
+    return `<ol class="steps"><li><b>Throw 1.</b> Sweep out <b>more than ${n}</b> stones, then catch.</li><li><b>Throw 2.</b> Sweep stones back into the circle until you hold exactly <b>${n}</b>, then catch. Those ${n} go into the pit.</li><li>Repeat <b>${c}</b> ${c === 1 ? 'time' : 'times'}. The round ends with <b>${endCircle(n)}</b> in the circle.</li></ol>`;
+  }
+  function tableHtml() {
+    let r = ''; for (let n = 1; n <= 19; n++) r += `<tr><td>${n}</td><td>${n}</td><td>${cyclesFor(n)}</td><td>${endCircle(n)}</td></tr>`;
+    r += '<tr><td>20</td><td colspan="3">20 moves, all back on the last</td></tr>';
+    return `<div class="tblwrap"><table><thead><tr><th>Round</th><th>Aside / cycle</th><th>Cycles</th><th>Left</th></tr></thead><tbody>${r}</tbody></table></div>`;
+  }
+  const generalRules = `<details><summary>Rules in short</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px"><p>Twenty stones sit in the circle. Each round, you throw one separate stone into the air and use the same hand to work the stones before you catch it. You are out if you drop the thrown stone, take out too few, or leave the wrong number.</p>${tableHtml()}</div></details>`;
+
+  function heroHtml() {
+    let st = '';
+    for (let i = 0; i < 16; i++) { const an = i * 2.4, r = Math.sqrt((i + .5) / 16) * 50; st += `<i class="hs" style="left:calc(50% + ${(Math.cos(an) * r).toFixed(1)}px);top:calc(60% + ${(Math.sin(an) * r).toFixed(1)}px)"></i>`; }
+    return `<div class="hcircle"></div>${st}<i class="hshadow"></i><i class="hfly"></i>`;
+  }
+  function showSetup() {
+    phase = 'setup'; applyStage(1); markerState();
+    let best = ''; try { const b = localStorage.getItem('stone-circle-best'); if (b) best = `<p class="pill">Your best: round ${esc(b)}</p>`; } catch (_) {}
+    const nameInputs = [0, 1, 2, 3].map((i) => `<div class="field" data-name="${i}" ${i >= cfg.count ? 'hidden' : ''}><label for="nm${i}">Player ${i + 1}</label><input id="nm${i}" maxlength="14" value="${esc(cfg.names[i])}"></div>`).join('');
+    const seg = (id, items, val) => `<div class="seg" id="${id}">${items.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(val)}">${l}</button>`).join('')}</div>`;
+    let opts = ''; for (let i = 1; i <= 20; i++) opts += `<option value="${i}" ${i === cfg.startRound ? 'selected' : ''}>Round ${i}</option>`;
+    open(`<div class="hero" aria-hidden="true">${heroHtml()}</div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <h2 class="display title">Nhodo</h2>
+        <p class="tag">Twenty stones. One circle. Everyone watching.<span>Nhodo is a traditional African stone game, played for generations by children and grown-ups alike. Play alone or with friends and family. It trains your eyes, your hands and your mental sums. How far can you go?</span></p>
+        ${best}
+      </div>
+      <button class="btn primary play" id="go" type="button">Play</button>
+      <div class="row3"><button class="btn" id="optBtn" type="button" aria-expanded="false">Options</button><button class="btn" id="howBtn" type="button" aria-expanded="false">The story</button><button class="btn" id="lbBtn2" type="button">Scores</button></div>
+      <div class="panel" id="how" hidden>
+        <div class="story">
+          <p><b>The circle.</b> Nhodo is an old African game, handed down from player to player. It is morning and a ring is drawn in the dust. Twenty small stones lie inside it. One more stone, a darker one, waits in your hand.</p>
+          <p><b>The toss.</b> Send the dark stone up. While it hangs in the air, your hand goes to work: scooping stones out, putting stones back, until exactly the right number are left.</p>
+          <p><b>The catch.</b> Catch the dark stone as it falls. Drop it, or miscount, and your turn is over.</p>
+          <p><b>The long walk.</b> Nineteen rounds ask for more each time. In the twentieth you lift all twenty stones and carry them, slowly and steadily, once round the circle, then lay them down where you began. By then the day has turned to night.</p>
+          <p><b>The sums.</b> Every scoop and every stone you put back is adding and subtracting. The better you count in your head, the further you go.</p>
+        </div>
+        ${generalRules}
+      </div>
+      <div class="panel" id="opts" hidden>
+        <div class="field"><label>Players</label>${seg('segP', [[1, '1'], [2, '2'], [3, '3'], [4, '4']], cfg.count)}</div>
+        <div class="names" id="names">${nameInputs}</div>
+        <div class="field"><label>Stone colour</label>${swatchHtml()}</div>
+        <div class="field"><label>Time in the air</label>${seg('segS', [['relaxed', 'Relaxed'], ['standard', 'Standard'], ['expert', 'Expert']], cfg.speed)}</div>
+        <div class="field"><label for="startR">Practice: start at round</label><select id="startR">${opts}</select></div>
+      </div>`, 'splash');
+    const toggle = (btn, panel) => sheet.querySelector(btn).addEventListener('click', (e) => { const p = sheet.querySelector(panel); p.hidden = !p.hidden; e.currentTarget.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) p.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
+    toggle('#optBtn', '#opts'); toggle('#howBtn', '#how');
+    sheet.querySelector('#lbBtn2').addEventListener('click', showBoard);
+    sheet.querySelector('#segP').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return; cfg.count = +b.dataset.v;
+      sheet.querySelectorAll('#segP button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      sheet.querySelectorAll('[data-name]').forEach((f) => { f.hidden = +f.dataset.name >= cfg.count; });
+    });
+    wireSwatches();
+    sheet.querySelector('#segS').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return; cfg.speed = b.dataset.v;
+      sheet.querySelectorAll('#segS button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    });
+    sheet.querySelector('#go').addEventListener('click', () => {
+      for (let i = 0; i < 4; i++) { const v = sheet.querySelector('#nm' + i).value.trim(); cfg.names[i] = v || 'Player ' + (i + 1); }
+      cfg.startRound = +sheet.querySelector('#startR').value;
+      players = cfg.names.slice(0, cfg.count).map((name) => ({ name, round: 0, cycles: 0, finished: false }));
+      cur = 0; close(); startRun();
+    });
+  }
+  function chapter(n) { return n <= 5 ? 'Morning' : n <= 10 ? 'Midday' : n <= 15 ? 'Afternoon' : n <= 19 ? 'Dusk' : 'Night'; }
+  function showRound(n, cleared) {
+    applyStage(n); phase = 'judge'; setBtn(); markerState(); hud();
+    const chips = n === 20 ? ['Take all 20', 'Carry them clockwise', 'Put them back at START'] : [`Scoop more than ${n}`, `Keep exactly ${n}`, `Repeat ${cyclesFor(n)}×`];
+    open(`<div class="rhead"><div><p class="eyebrow">${cleared ? 'Round ' + cleared + ' cleared' : esc(players[cur].name) + ', you are up'}</p><h2 class="display rt">Round ${n}</h2></div><span class="chap">${chapter(n)}</span></div>
+      <div class="chips">${chips.map((c) => `<span>${c}</span>`).join('')}</div>
+      <details><summary>Full rules for this round</summary>${rulesText(n)}</details>
+      <button class="btn primary" id="rgo" type="button" data-focus>${n === 20 ? 'Start the final round' : 'Start round ' + n}</button>`, 'compact');
+    sheet.querySelector('#rgo').addEventListener('click', () => { close(); beginRound(n); });
+  }
+  function showOut(reason) {
+    const p = players[cur], last = cur === players.length - 1;
+    try { const b = +localStorage.getItem('stone-circle-best') || 0; if ((p.finished ? 20 : p.round) > b) localStorage.setItem('stone-circle-best', p.finished ? 20 : p.round); } catch (_) {}
+    const where = p.finished ? 'Cleared all 20 rounds.' : (p.round === 20 ? `Reached round 20, move ${p.cycles + 1} of 20.` : `Reached round ${p.round}, cycle ${p.cycles + 1} of ${cyclesFor(p.round)}.`);
+    open(`<h2 class="display">${p.finished ? esc(p.name) + ' finished!' : esc(p.name) + ' is out'}</h2>
+      ${reason ? `<div class="reason">${esc(reason)}</div>` : ''}
+      <p>${where}</p>
+      <p class="muted" id="lbStatus">${cfg.startRound === 1 ? 'Posting your score…' : 'Practice runs are not posted to the leaderboard.'}</p>
+      <button class="btn primary" id="nxt" type="button" data-focus>${last ? 'See results' : 'Next: ' + esc(players[cur + 1].name)}</button>`);
+    sheet.querySelector('#nxt').addEventListener('click', () => { if (last) showResults(); else { cur++; close(); startRun(); } });
+    if (cfg.startRound === 1) submitScore(p).then((r) => {
+      const el = sheet.querySelector('#lbStatus'); if (!el) return;
+      el.textContent = r === 'saved' ? 'New best saved to the Scores list on this phone.' : r === 'kept' ? 'Your earlier score for this name is still higher.' : r === 'offline' ? 'The leaderboard is not available here.' : 'Could not post this score. Viewers without play access cannot post.';
+    });
+  }
+  function showResults() {
+    const order = players.map((p, i) => ({ p, i })).sort((a, b) => score(b.p) - score(a.p));
+    const top = score(order[0].p);
+    const lines = order.map(({ p }, k) => `<li class="${score(p) === top && players.length > 1 ? 'win' : ''}"><span>${k + 1}. <b>${esc(p.name)}</b></span><span>${p.finished ? 'Cleared all 20' : p.round === 20 ? 'Round 20, move ' + (p.cycles + 1) : 'Round ' + p.round + ', cycle ' + (p.cycles + 1)}</span></li>`).join('');
+    open(`<h2 class="display">${players.length > 1 ? (order.filter((o) => score(o.p) === top).length > 1 ? 'It\'s a tie' : esc(order[0].p.name) + ' wins') : 'Run complete'}</h2>
+      <ul class="rank">${lines}</ul>
+      <div class="row"><button class="btn" id="lbo" type="button" style="flex:1">Leaderboard</button><button class="btn primary" id="again" type="button" data-focus style="flex:2">Play again</button></div>`);
+    sheet.querySelector('#again').addEventListener('click', showSetup);
+    sheet.querySelector('#lbo').addEventListener('click', showBoard);
+  }
+  $('#menuBtn').addEventListener('click', () => {
+    if (phase === 'flight') return;
+    open(`<h2 class="display">Rules</h2>${rulesText(round)}<div class="field"><label>Stone colour</label>${swatchHtml()}</div>${generalRules}<div class="row"><button class="btn" id="cls" type="button" data-focus style="flex:1">Back to game</button><button class="btn" id="quit" type="button" style="flex:1">New game</button></div>`);
+    wireSwatches();
+    sheet.querySelector('#cls').addEventListener('click', close);
+    sheet.querySelector('#quit').addEventListener('click', showSetup);
+  });
+
+
+  /* ---------- sound ---------- */
+  let actx = null, muted = false, lastPick = 0;
+  try { muted = localStorage.getItem('stone-circle-mute') === '1'; } catch (_) {}
+  function tone(f, d, type, v, delay, slide) {
+    const t = actx.currentTime + (delay || 0), o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), t + d);
+    g.gain.setValueAtTime(v || .1, t); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + d + .03);
+  }
+  function sfx(n) {
+    if (muted) return;
+    try {
+      if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; actx = new AC(); }
+      if (actx.state === 'suspended') actx.resume();
+      const now = performance.now();
+      if (n === 'throw') tone(220, .28, 'sine', .14, 0, 520);
+      else if (n === 'pick') { if (now - lastPick < 35) return; lastPick = now; tone(880 + Math.random() * 240, .05, 'triangle', .08); }
+      else if (n === 'put') { if (now - lastPick < 35) return; lastPick = now; tone(480 + Math.random() * 120, .06, 'triangle', .07); }
+      else if (n === 'catch') tone(170, .16, 'triangle', .22, 0, -70);
+      else if (n === 'ok') { tone(660, .12, 'sine', .12); tone(880, .16, 'sine', .12, .1); }
+      else if (n === 'move') tone(440, .08, 'square', .05);
+      else if (n === 'round') [523, 659, 784, 1047].forEach((f, i) => tone(f, .2, 'sine', .12, i * .09));
+      else if (n === 'win') [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, .3, 'triangle', .14, i * .12));
+      else if (n === 'fail') tone(320, .55, 'sawtooth', .1, 0, -230);
+    } catch (_) {}
+  }
+  function paintSound() { const b = $('#sndBtn'); b.setAttribute('aria-pressed', String(!muted)); b.textContent = muted ? 'Muted' : 'Sound'; }
+
+  /* ---------- shared leaderboard (db capability) ---------- */
+  let dbh = null, uid = null, board = [], boardState = 'connecting', localMode = false;
+  const LKEY = 'nhodo-local-scores';
+  function loadLocal() { localMode = true; try { board = JSON.parse(localStorage.getItem(LKEY) || '[]'); } catch (_) { board = []; } board.forEach((e) => { e.mine = true; }); board.sort((a, b) => b.score - a.score); boardState = 'ok'; }
+  async function initDb() {
+    try {
+      const c = window.claude; if (!c || !c.use) { loadLocal(); return; }
+      const [d, u] = await Promise.all([c.use('db'), c.use('user')]);
+      if (!d) { loadLocal(); return; }
+      dbh = d; uid = u ? await u.id() : null;
+      const timer = setTimeout(() => { if (boardState === 'connecting') { boardState = 'slow'; renderBoard(); } }, 10000);
+      dbh.collection('runs').onSnapshot((snap) => {
+        clearTimeout(timer); boardState = 'ok'; board = [];
+        snap.docs.forEach((doc) => {
+          const pl = (doc.data() || {}).players || {};
+          Object.keys(pl).forEach((k) => { const e = pl[k]; if (e && typeof e.score === 'number') board.push({ name: String(e.name || 'Player').slice(0, 14), score: e.score, round: e.round | 0, cycles: e.cycles | 0, finished: !!e.finished, mine: doc.id === uid }); });
+        });
+        board.sort((a, b) => b.score - a.score); renderBoard();
+      }, () => { clearTimeout(timer); boardState = 'error'; renderBoard(); });
+    } catch (_) { loadLocal(); renderBoard(); }
+  }
+  async function submitScore(p) {
+    if (localMode) {
+      const sc0 = score(p), k0 = p.name.toLowerCase();
+      const i0 = board.findIndex((e) => e.name.toLowerCase() === k0);
+      if (i0 >= 0 && board[i0].score >= sc0) return 'kept';
+      const rec = { name: p.name, score: sc0, round: p.round, cycles: p.cycles, finished: !!p.finished, mine: true };
+      if (i0 >= 0) board[i0] = rec; else board.push(rec);
+      board.sort((a, b) => b.score - a.score);
+      try { localStorage.setItem(LKEY, JSON.stringify(board.slice(0, 50))); } catch (_) {}
+      return 'saved';
+    }
+    if (!dbh || !uid) return 'offline';
+    const sc = score(p), key = p.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'player';
+    const ref = dbh.doc('runs/' + uid);
+    try {
+      const snap = await ref.get(), cur = snap.exists ? (snap.data() || {}) : {}, players = Object.assign({}, cur.players || {});
+      if (players[key] && players[key].score >= sc) return 'kept';
+      players[key] = { name: p.name, score: sc, round: p.round, cycles: p.cycles, finished: !!p.finished, at: Date.now() };
+      await ref.set({ players }); return 'saved';
+    } catch (_) { return 'failed'; }
+  }
+  function boardHtml() {
+    const msg = { connecting: 'Loading scores…', slow: 'Scores cannot be reached yet. They will appear when the connection answers.', off: 'The leaderboard is not available here.', error: 'Could not load the scores.' };
+    if (boardState !== 'ok') return `<li><span class="muted">${msg[boardState] || ''}</span></li>`;
+    if (!board.length) return '<li><span class="muted">No runs posted yet. Be the first.</span></li>';
+    const topScore = board[0].score;
+    return board.slice(0, 15).map((e, i) => `<li class="${e.mine ? 'win' : ''}"><span>${i + 1}. <b>${esc(e.name)}</b>${e.mine && !localMode ? ' (you)' : ''}</span><span>${e.finished ? 'Cleared all 20' : e.round === 20 ? 'Round 20, move ' + (e.cycles + 1) : 'Round ' + e.round + ', cycle ' + (e.cycles + 1)}</span></li>`).join('');
+  }
+  function renderBoard() { const l = sheet.querySelector('#lbList'); if (l && !scrim.hidden) l.innerHTML = boardHtml(); }
+  function showBoard() {
+    open(`<h2 class="display">Leaderboard</h2><p class="muted">Best run per player name, saved on this phone. Practice runs from later rounds are not counted.</p><ul class="rank" id="lbList">${boardHtml()}</ul><button class="btn primary" id="lbx" type="button" data-focus>Close</button>`);
+    sheet.querySelector('#lbx').addEventListener('click', close);
+  }
+
+  /* ---------- wiring ---------- */
+  $('#sndBtn').addEventListener('click', () => { muted = !muted; try { localStorage.setItem('stone-circle-mute', muted ? '1' : '0'); } catch (_) {} paintSound(); if (!muted) sfx('ok'); });
+  $('#lbBtn').addEventListener('click', () => { if (phase !== 'flight') showBoard(); });
+  paintSound(); initDb();
+  mainBtn.addEventListener('click', onMain);
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && scrim.hidden && document.activeElement === document.body) { e.preventDefault(); onMain(); }
+  });
+  window.addEventListener('resize', computeGeo);
+  makeStones(); applyColor(); computeGeo(); scatterAll(); layout(); setBtn(); showSetup();
+  requestAnimationFrame(() => requestAnimationFrame(() => stage.classList.add('live')));
+})();
+</script>
+
+</body></html>
